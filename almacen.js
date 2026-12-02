@@ -77,6 +77,15 @@ function PASTORE(p) {
            foto: p.foto || '', crop: LIMPIA_RECORTE(p.crop) };
 }
 
+/* LAS CATEGORIAS DE LAS FICHAS. Vacia = una iglesia del grupo. Con nombre =
+   otra realidad (un ministerio, una asociacion...) con su ficha y su pagina,
+   pero que no es del grupo: en la portada sale solo su tarjeta. */
+function CATEGORIA(s) { return String((s && s.categoria) || '').replace(/\s+/g, ' ').trim().slice(0, 60); }
+function ES_CHIESA(s) { return !CATEGORIA(s); }
+/* Como se llama hacia fuera: «Gruppo Cristiano Parma» o, si no es del grupo,
+   solo su nombre. */
+function NOME_SCHEDA(s) { return s ? (ES_CHIESA(s) ? 'Gruppo Cristiano ' + s.citta : s.citta) : ''; }
+
 var ALMACEN = (function () {
   'use strict';
 
@@ -140,7 +149,7 @@ var ALMACEN = (function () {
      texto de mas de 240, ni cadena vacia donde espera un numero. */
   function aFila(s) {
     function num(v) { return (v === '' || v === null || v === undefined) ? null : Number(v); }
-    return {
+    var fila = {
       id: s.id,
       orden: s.orden || 0,
       citta: s.citta || '',
@@ -168,6 +177,11 @@ var ALMACEN = (function () {
       mapa: s.mapa || '',
       publicada: s.publicada !== false
     };
+    /* La categoria: vacia = iglesia del grupo. Solo se manda si la ficha la
+       trae; asi una ficha guardada sin ese dato no la pierde. (La base, ademas,
+       solo deja cambiarla al general.) */
+    if (s.categoria !== undefined) fila.categoria = CATEGORIA(s);
+    return fila;
   }
 
   function deFila(f) {
@@ -179,7 +193,7 @@ var ALMACEN = (function () {
       foto_pastori: f.foto_pastori || '', donazioni: f.donazioni || {},
       pastori: f.pastori || [], social: f.social || {},
       lat: f.lat, lon: f.lon, orari: f.orari || [], apple: f.apple,
-      mapa: f.mapa, publicada: f.publicada
+      mapa: f.mapa, publicada: f.publicada, categoria: f.categoria || ''
     };
   }
 
@@ -436,17 +450,31 @@ var ALMACEN = (function () {
            nada que pueda tocar, se intenta crear, y la regla de crear le
            dice que no. */
         var fila = aFila(sede);
-        return rest('sede?id=eq.' + encodeURIComponent(fila.id), {
-          method: 'PATCH',
-          headers: { 'Prefer': 'return=representation' },
-          body: JSON.stringify(fila)
-        }, true).then(function (tocadas) {
-          if (tocadas && tocadas.length) return null;
-          return rest('sede', {
-            method: 'POST',
-            headers: { 'Prefer': 'return=minimal' },
-            body: JSON.stringify(fila)
-          }, true);
+        function intentar(f) {
+          return rest('sede?id=eq.' + encodeURIComponent(f.id), {
+            method: 'PATCH',
+            headers: { 'Prefer': 'return=representation' },
+            body: JSON.stringify(f)
+          }, true).then(function (tocadas) {
+            if (tocadas && tocadas.length) return null;
+            return rest('sede', {
+              method: 'POST',
+              headers: { 'Prefer': 'return=minimal' },
+              body: JSON.stringify(f)
+            }, true);
+          });
+        }
+        /* Si la base aun no tiene la columna de la categoria (falta pasar su
+           SQL), una iglesia se guarda igual sin ella. Una ficha CON categoria
+           no: se dice, para no guardarla como si fuera una iglesia. */
+        return intentar(fila).catch(function (e) {
+          if (/categoria/i.test(e.message || '') && 'categoria' in fila && !fila.categoria) {
+            delete fila.categoria; return intentar(fila);
+          }
+          if (/categoria/i.test(e.message || '') && /column|colonna|schema/i.test(e.message || '')) {
+            throw new Error('Manca un passo nella banca dati per le categorie (il SQL delle categorie).');
+          }
+          throw e;
         });
       }
       return conTienda('readwrite', function (t) { return t.put(sede); });

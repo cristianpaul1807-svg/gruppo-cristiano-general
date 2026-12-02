@@ -87,14 +87,16 @@ async function textos(): Promise<string[]> {
   const hoy = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
 
   const [sedi, sito, foto, eventi] = await Promise.all([
-    leer("sede?select=testo,lingue,orari,pastori&publicada=eq.true"),
+    // con la categoria si la base ya la tiene; si no, como antes
+    db("sede?select=testo,lingue,orari,pastori,categoria&publicada=eq.true")
+      .then((r) => r.ok ? r.json() : leer("sede?select=testo,lingue,orari,pastori&publicada=eq.true")),
     leer("sito?select=domande,visione,storia&limit=1"),
     leer("foto?select=testo"),
     leer("evento?select=titolo,ora,luogo,testo&or=(giorno.gte." + hoy + ",fine.gte." + hoy + ")"),
   ]);
 
   for (const s of sedi) {
-    add(s.testo); add(s.lingue);
+    add(s.testo); add(s.lingue); add(s.categoria);
     for (const o of s.orari || []) if (Array.isArray(o)) { add(o[0]); add(o[1]); }
     for (const p of s.pastori || []) {
       if (Array.isArray(p)) add(p[1]);

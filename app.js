@@ -564,6 +564,14 @@ function MAPA_DE(sede) {
     var corpo = document.createElement('div');
     corpo.className = 'sede-corpo';
 
+    /* Una ficha que no es iglesia del grupo lleva su categoria encima del
+       nombre («Ministero senza scopo di lucro»): que se vea que es otra cosa. */
+    if (!ES_CHIESA(sede)) {
+      var cat = document.createElement('p');
+      cat.className = 'sede-cat'; cat.textContent = TR(CATEGORIA(sede));
+      corpo.appendChild(cat);
+      art.classList.add('altra');
+    }
     var h = document.createElement('h3');
     h.textContent = sede.citta;
     corpo.appendChild(h);
@@ -656,7 +664,7 @@ function MAPA_DE(sede) {
         v.className = 'btn piena'; v.href = pagina;
         /* corto y igual en todas: "La chiesa di Reggio Emilia" empujaba el
            otro boton a una segunda linea y las tarjetas no cuadraban */
-        v.textContent = texto('sd_ver', 'Vedi la chiesa');
+        v.textContent = ES_CHIESA(sede) ? texto('sd_ver', 'Vedi la chiesa') : texto('sd_ver_scheda', 'Scopri di più');
         acc.appendChild(v);
       }
       if (dir) {
@@ -712,7 +720,11 @@ function MAPA_DE(sede) {
     lista.textContent = '';
     /* Una ficha en borrador no sale. Es el boton que evita publicar algo a
        medio escribir desde el panel. */
-    SEDI.filter(function (s) { return s.publicada !== false && s.id !== YO; })
+    /* Primero las iglesias del grupo y despues las demas fichas (ministerios,
+       asociaciones...), cada una con su categoria. Dentro de la pagina de una
+       ficha, la lista de abajo es la de las iglesias del grupo y nada mas. */
+    var pub = SEDI.filter(function (s) { return s.publicada !== false && s.id !== YO; });
+    pub.filter(ES_CHIESA).concat(YO ? [] : pub.filter(function (s) { return !ES_CHIESA(s); }))
         .forEach(function (s, i) { lista.appendChild(tarjeta(s, i)); });
     /* La tarjeta de "Le altre chiese" (la que pedia los datos de las demas
        iglesias) ya no sale: era para ellos, cuando faltaban datos, y en una
@@ -728,7 +740,7 @@ function MAPA_DE(sede) {
   function pintarPie() {
     var pie = document.querySelector('.pie-dir');
     if (!pie) return;
-    var ciudades = SEDI.filter(function (s) { return s.publicada !== false; })
+    var ciudades = SEDI.filter(function (s) { return s.publicada !== false && ES_CHIESA(s); })
                        .map(function (s) { return s.citta; })
                        .filter(Boolean);
     if (ciudades.length) pie.textContent = ciudades.join(' · ');
@@ -738,7 +750,7 @@ function MAPA_DE(sede) {
      las que se busca la mas cercana. */
   function conPunto() {
     return SEDI.filter(function (s) {
-      return s.publicada !== false && isFinite(parseFloat(s.lat)) && isFinite(parseFloat(s.lon));
+      return s.publicada !== false && ES_CHIESA(s) && isFinite(parseFloat(s.lat)) && isFinite(parseFloat(s.lon));
     });
   }
 
@@ -747,7 +759,7 @@ function MAPA_DE(sede) {
   function pintarCiudades() {
     var p = document.getElementById('hero-citta');
     if (!p) return;
-    p.textContent = SEDI.filter(function (s) { return s.publicada !== false; })
+    p.textContent = SEDI.filter(function (s) { return s.publicada !== false && ES_CHIESA(s); })
       .map(function (s) { return s.citta; }).filter(Boolean).join(' · ');
   }
 
@@ -854,7 +866,7 @@ function MAPA_DE(sede) {
     ALMACEN.leer().then(function (guardadas) {
       if (guardadas && guardadas.length) {
         SEDI = guardadas;
-        dibujar();
+        dibujarTodo();
         /* Dentro de la pagina de una iglesia hay que repintar tambien lo suyo:
            si el encargado corrige un horario desde el panel, se corrige aqui y
            en la portada a la vez. */
@@ -1093,6 +1105,9 @@ function MAPA_DE(sede) {
     var s = sedeDe(e.cartella);
     /* En la portada, un evento de una iglesia que ya no esta no sale. */
     if (!YO && e.cartella !== 'generale' && (!s || s.publicada === false)) return null;
+    /* ...y uno de una ficha que no es iglesia del grupo, tampoco: lo suyo sale
+       en su pagina, no en la del grupo. */
+    if (!YO && s && !ES_CHIESA(s)) return null;
     var art = document.createElement('article');
     art.className = 'evento reveal ' + (i % 2 ? 'der' : 'izq') + (!YO && e.cartella === 'generale' ? ' gruppo' : '');
 
@@ -1212,7 +1227,7 @@ function MAPA_DE(sede) {
   function pintar() {
     cont.textContent = '';
     var hay = 0;
-    SEDI.filter(function (s) { return s.publicada !== false; }).forEach(function (s) {
+    SEDI.filter(function (s) { return s.publicada !== false && ES_CHIESA(s); }).forEach(function (s) {
       var lista = (Array.isArray(s.pastori) ? s.pastori : []).map(PASTORE).filter(function (p) { return p.nome; });
       if (!lista.length) return;
       var g = document.createElement('div'); g.className = 'pastori-chiesa';
@@ -1468,7 +1483,7 @@ var I18N = {
     sd_h2: "Nuestras comunidades",
     sd_p: "Toca una ficha y se abre la página de esa iglesia: horarios, pastores y cómo llegar.",
     sd_vai: "Cómo llegar", sd_sito: "Ir a su web", sd_orari: "Horarios",
-    sd_ver: "Ver la iglesia", sd_ver_aria: "La iglesia de",
+    sd_ver_scheda: "Descubre más", sp_dn_h2_altra: "Apoya esta realidad.", sp_altre_h_altra: "Las iglesias del Gruppo Cristiano", sd_ver: "Ver la iglesia", sd_ver_aria: "La iglesia de",
     /* --- la página de cada iglesia --- */
     sp_torna: "Todas las comunidades",
     sp_eyebrow: "Una iglesia del grupo",
@@ -1573,7 +1588,7 @@ var I18N = {
     sd_h2: "Our communities",
     sd_p: "Tap a card to open that church's page: meeting times, pastors and how to get there.",
     sd_vai: "Get directions", sd_sito: "Visit website", sd_orari: "Times",
-    sd_ver: "See the church", sd_ver_aria: "The church in",
+    sd_ver_scheda: "Find out more", sp_dn_h2_altra: "Support this ministry.", sp_altre_h_altra: "The Gruppo Cristiano churches", sd_ver: "See the church", sd_ver_aria: "The church in",
     sp_torna: "All communities",
     sp_eyebrow: "A church of the group",
     sp_dove: "Where we are", sp_quando: "When we meet",

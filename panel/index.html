@@ -355,6 +355,8 @@ a.btn{text-decoration:none;}
 .stat-tabla td + td,.stat-tabla th + th{text-align:right;font-variant-numeric:tabular-nums;}
 .stat-tabla th{color:var(--stone);font-size:12px;}
 .stat-vacio{padding:26px 10px;text-align:center;color:var(--stone);font-size:14px;}
+.cat-ficha{display:inline-block;margin-bottom:6px;font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+  color:#1a1300;background:var(--ambar);border-radius:3px;padding:2px 8px;}
 </style>
 </head>
 <body>
@@ -538,7 +540,7 @@ a.btn{text-decoration:none;}
       <h2 id="titulo-lista">Le chiese</h2>
       <div class="acc">
         <button class="btn peligro mini" id="restaurar" type="button">Torna alle schede del sito</button>
-        <button class="btn piena" id="nueva" type="button">+ Nuova chiesa</button>
+        <button class="btn piena" id="nueva" type="button">+ Nuova scheda</button>
       </div>
     </div>
 
@@ -927,7 +929,7 @@ a.btn{text-decoration:none;}
 
 <div id="editor">
   <form class="hoja" id="f-sede" novalidate>
-    <h2 id="titulo-hoja">Nuova chiesa</h2>
+    <h2 id="titulo-hoja">Nuova scheda</h2>
     <p>I campi con il trattino restano vuoti e nella pagina escono come «da confermare».
       Basta scrivere in italiano: lo spagnolo e l'inglese si traducono da soli. Se vuoi
       correggere la traduzione della descrizione, degli orari o dei pastori, tocca
@@ -942,6 +944,18 @@ a.btn{text-decoration:none;}
              guardar porque despues no cambia — es el enlace que van a mandar
              por WhatsApp. -->
         <p class="pista" id="url-nueva" hidden></p>
+      </div>
+      <!-- La categoria de la ficha. Solo la ve y la cambia el general (la base
+           de datos tampoco deja a nadie mas). -->
+      <div class="campo" id="campo-cat" hidden>
+        <label for="categoria">Tipo di scheda</label>
+        <select id="categoria"></select>
+        <input type="text" id="categoria-nuova" maxlength="60" style="margin-top:10px"
+          placeholder="Es. Ministero senza scopo di lucro" hidden>
+        <p class="pista">«Chiesa del gruppo» è quella di sempre. Con un'altra categoria (un ministero,
+          un'associazione…) la scheda ha tutto come una chiesa: la sua pagina, il suo accesso, eventi,
+          galleria e donazioni. Ma nella pagina principale del gruppo esce solo la sua scheda, con la
+          categoria: niente mappa, eventi, pastori o email del gruppo.</p>
       </div>
       <div class="campo">
         <label for="via">Via e numero civico</label>
@@ -1413,6 +1427,9 @@ function pintarLista() {
 
       var c = document.createElement('div');
       c.className = 'cuerpo';
+      if (!ES_CHIESA(s)) {
+        var ct = document.createElement('p'); ct.className = 'cat-ficha'; ct.textContent = CATEGORIA(s); c.appendChild(ct);
+      }
       var h = document.createElement('h3'); h.textContent = s.citta; c.appendChild(h);
 
       var via = document.createElement('p'); via.className = 'via';
@@ -1720,8 +1737,10 @@ function abrirEditor(sede) {
      de la ciudad. Antes era 'sede-' + un numero, y eso habria sido su
      direccion para siempre: /sede-lq3x9k/ en vez de /massa-carrara/. */
   editando = sede || { id: null, orden: Date.now() };
-  $('#titulo-hoja').textContent = sede ? ('Chiesa: ' + sede.citta) : 'Nuova sede';
+  $('#titulo-hoja').textContent = sede
+    ? (ES_CHIESA(sede) ? 'Chiesa: ' + sede.citta : sede.citta + ' · ' + CATEGORIA(sede)) : 'Nuova scheda';
   $('#citta').value = editando.citta || '';
+  pintarCategorias(CATEGORIA(editando));
   $('#via').value   = editando.via || '';
   $('#cap').value   = editando.cap || '';
   $('#lat').value   = editando.lat != null ? editando.lat : '';
@@ -1766,6 +1785,46 @@ function abrirEditor(sede) {
   pintarUrlNueva();
   $('#citta').focus();
 }
+/* --- la categoria de la ficha -------------------------------------------
+   Vacia = iglesia del grupo. Las categorias que ya existen salen en la lista
+   (sacadas de las fichas), y «+ Nuova categoria…» deja escribir otra. Solo el
+   general ve el campo; para los demas la ficha guarda la que ya tenia. */
+var NUEVA_CAT = '__nuova__';
+function pintarCategorias(actual) {
+  var campo = $('#campo-cat'), sel = $('#categoria'), nueva = $('#categoria-nuova');
+  campo.hidden = !esGenerale();
+  var vistas = {}, cats = [];
+  SEDI_CARGADAS.forEach(function (s) { var c = CATEGORIA(s); if (c && !vistas[c.toLowerCase()]) { vistas[c.toLowerCase()] = 1; cats.push(c); } });
+  if (actual && !vistas[actual.toLowerCase()]) cats.push(actual);
+  cats.sort(function (a, b) { return a.localeCompare(b, 'it'); });
+  sel.textContent = '';
+  [['', 'Chiesa del gruppo']].concat(cats.map(function (c) { return [c, c]; })).concat([[NUEVA_CAT, '+ Nuova categoria…']])
+    .forEach(function (o) { var e = document.createElement('option'); e.value = o[0]; e.textContent = o[1]; sel.appendChild(e); });
+  sel.value = actual || '';
+  nueva.value = ''; nueva.hidden = true;
+  etiquetaNombre();
+}
+function etiquetaNombre() {
+  var chiesa = $('#categoria').value === '';
+  var lab = document.querySelector('label[for="citta"]');
+  if (lab) lab.textContent = chiesa ? 'Città *' : 'Nome *';
+  $('#citta').placeholder = chiesa ? 'Fidenza' : 'Nome del ministero o dell’associazione';
+}
+/* '' = iglesia; un texto = esa categoria; null = eligio «nueva» y no escribio nada */
+function leerCategoria() {
+  if (!esGenerale()) return CATEGORIA(editando);
+  var v = $('#categoria').value;
+  if (v !== NUEVA_CAT) return v;
+  var n = $('#categoria-nuova').value.replace(/\s+/g, ' ').trim().slice(0, 60);
+  return n || null;
+}
+$('#categoria').addEventListener('change', function () {
+  var nueva = this.value === NUEVA_CAT;
+  $('#categoria-nuova').hidden = !nueva;
+  if (nueva) $('#categoria-nuova').focus();
+  etiquetaNombre();
+});
+
 function cerrarEditor() {
   $('#editor').style.display = 'none';
   document.body.style.overflow = '';
@@ -2325,7 +2384,12 @@ $('#f-ev').addEventListener('submit', function (ev) {
     formEvento(null);
     /* Un evento NUEVO se avisa por email a los suscritos y a las iglesias.
        Al corregirlo no: nadie quiere tres correos por la misma cena. */
-    if (!datos.id && ev && ev.id) {
+    /* Una ficha que no es iglesia del grupo: su evento sale en su pagina, pero
+       no se manda a la lista de correo del grupo. */
+    var suSede = SEDI_CARGADAS.filter(function (x) { return x.id === EV.cartella; })[0];
+    if (!datos.id && ev && ev.id && suSede && !ES_CHIESA(suSede)) {
+      avisar('Evento aggiunto: è già sulla vostra pagina.');
+    } else if (!datos.id && ev && ev.id) {
       avisar('Evento aggiunto: è già sul sito. Lo mando per email…');
       ALMACEN.funzioneGiornalino({ azione: 'evento', id: ev.id }, true).then(function (r) {
         if (r.inviati != null) avisar('Evento aggiunto e mandato per email a ' + r.inviati + ' indirizzi.');
@@ -2941,7 +3005,9 @@ $('#generar').addEventListener('click', function () {
 $('#f-sede').addEventListener('submit', function (e) {
   e.preventDefault();
   var citta = $('#citta').value.trim();
-  if (!citta) { $('#err-sede').textContent = 'La città serve: è il titolo della scheda.'; return; }
+  if (!citta) { $('#err-sede').textContent = 'Il nome serve: è il titolo della scheda.'; return; }
+  var categoria = leerCategoria();
+  if (categoria === null) { $('#err-sede').textContent = 'Scrivi il nome della nuova categoria.'; $('#categoria-nuova').focus(); return; }
 
   var orari = [];
   $('#horarios').querySelectorAll('.horario').forEach(function (f) {
@@ -3002,6 +3068,7 @@ $('#f-sede').addEventListener('submit', function (e) {
     donazioni: dona,
     social: social,
     publicada: $('#publicada').checked,
+    categoria: categoria,
     apple: $('#apple').value.trim(),
     mapa: editando.mapa || ''
   };
@@ -3028,7 +3095,7 @@ $('#f-sede').addEventListener('submit', function (e) {
     /* las fotos de pastores que ya no usa nadie (cambiadas o quitadas), fuera */
     ALMACEN.limpiarSubcarpeta(sede.id, 'pastori', (sede.pastori || []).map(function (p) { return p.foto; }));
     cerrarEditor(); pintarLista();
-    avisar(eraNueva ? 'Chiesa creata. La sua pagina: /' + sede.id + '/' : 'Scheda salvata.');
+    avisar(eraNueva ? 'Scheda creata. La sua pagina: /' + sede.id + '/' : 'Scheda salvata.');
   }).catch(function (err) {
     /* El caso que de verdad pasa: la sesion ha caducado mientras el editor
        estaba abierto. Decir "non sono riuscito a salvare" y nada mas haria
@@ -3309,7 +3376,7 @@ function statOpciones() {
   lista.sort(function (a, b) { return String(a.citta).localeCompare(String(b.citta), 'it'); });
   sel.innerHTML = '';
   [['', 'Tutto il sito'], ['generale', 'Pagina principale del gruppo']]
-    .concat(lista.map(function (s) { return [s.id, 'Chiesa di ' + s.citta]; }))
+    .concat(lista.map(function (s) { return [s.id, ES_CHIESA(s) ? 'Chiesa di ' + s.citta : s.citta + ' (' + CATEGORIA(s) + ')']; }))
     .forEach(function (o) {
       var e = document.createElement('option'); e.value = o[0]; e.textContent = o[1]; sel.appendChild(e);
     });
@@ -3468,7 +3535,11 @@ function pintarStat(d, desde) {
     partes.appendChild(e);
   }
   if (esGenerale() && !STAT.dove) {
-    parte('Per pagina', d.pagine, function (k) { return k === 'generale' ? 'Pagina principale' : 'Chiesa di ' + nombreSede(k); });
+    parte('Per pagina', d.pagine, function (k) {
+      if (k === 'generale') return 'Pagina principale';
+      var sd = SEDI_CARGADAS.filter(function (x) { return x.id === k; })[0];
+      return sd && !ES_CHIESA(sd) ? sd.citta : 'Chiesa di ' + nombreSede(k);
+    });
   }
   parte('Da dove arrivano', d.fonti, function (k) { return STAT_FONTI[k] || k; });
   parte('Lingua scelta', d.lingue, function (k) { return STAT_LINGUE[k] || k; });

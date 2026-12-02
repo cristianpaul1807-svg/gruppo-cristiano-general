@@ -51,6 +51,7 @@
     /* En la pagina comodin el nombre no viene escrito: se pone aqui, y con el
        el titulo de la pestana y el de los dos idiomas. */
     if (GENERICA) ponerNombre(s);
+    marcarCategoria(s);
 
     var dir = s.via && s.cap ? s.via + ', ' + s.cap + ', Italia' : '';
     var q = encodeURIComponent(dir);
@@ -105,7 +106,7 @@
            donde caiga. */
         acc.appendChild(boton('btn', s.apple
           ? 'https://maps.apple.com/place?place-id=' + encodeURIComponent(s.apple)
-            + '&address=' + q + '&name=' + encodeURIComponent('Gruppo Cristiano ' + s.citta)
+            + '&address=' + q + '&name=' + encodeURIComponent(NOME_SCHEDA(s))
           : 'https://maps.apple.com/?address=' + q,
           'Apple Maps'));
       }
@@ -251,7 +252,7 @@
         if (!u) return;
         var a = document.createElement('a');
         a.href = u; a.target = '_blank'; a.rel = 'noopener';
-        a.setAttribute('aria-label', NOMBRES_RED[k] + ' — Gruppo Cristiano ' + s.citta);
+        a.setAttribute('aria-label', NOMBRES_RED[k] + ' — ' + NOME_SCHEDA(s));
         a.innerHTML = ICONOS[k];   // trazo fijo nuestro, no viene de la base
         red.appendChild(a);
       });
@@ -283,7 +284,7 @@
   }
   function enlaceWa(s) {
     return 'https://wa.me/' + numero(s) + '?text='
-      + encodeURIComponent('Ciao, scrivo dal sito del Gruppo Cristiano ' + s.citta + '.');
+      + encodeURIComponent('Ciao, scrivo dal sito ' + (ES_CHIESA(s) ? 'del Gruppo Cristiano ' + s.citta : 'di ' + s.citta) + '.');
   }
 
   /* Los iconos de las redes: los mismos trazos que el pie de la portada. */
@@ -318,6 +319,20 @@
     var em = document.querySelector('.hero-sede h1 em');
     if (em) em.textContent = s.citta;
     var dir = s.via && s.cap ? s.via + ', ' + s.cap : '';
+    if (!ES_CHIESA(s)) {
+      /* Una ficha que no es iglesia del grupo: su nombre y su categoria. */
+      var cat = CATEGORIA(s), d0 = s.citta + (dir ? ', ' + dir : '');
+      window.__META = {
+        it: { t: s.citta + ' — ' + cat, d: s.testo || d0 },
+        es: { t: s.citta + ' — ' + TR(cat), d: s.testo_es || s.testo || d0 },
+        en: { t: s.citta + ' — ' + TR(cat), d: s.testo_en || s.testo || d0 }
+      };
+      var lg = window.LINGUA ? LINGUA() : 'it';
+      document.title = window.__META[lg].t;
+      var m2 = document.querySelector('meta[name="description"]');
+      if (m2) m2.content = window.__META[lg].d;
+      return;
+    }
     window.__META = {
       it: { t: 'Gruppo Cristiano ' + s.citta + ' — Chiesa evangelica a ' + s.citta,
             d: s.testo || ('Gruppo Cristiano ' + s.citta + (dir ? ', ' + dir : '')
@@ -333,6 +348,25 @@
     document.title = window.__META[lang].t;
     var md = document.querySelector('meta[name="description"]');
     if (md) md.content = window.__META[lang].d;
+  }
+
+  /* --- una ficha que NO es iglesia del grupo --------------------------------
+     (un ministerio, una asociacion...). Tiene todo lo de una iglesia —horarios,
+     eventos, galeria, donaciones—, pero no dice «Gruppo Cristiano» delante
+     ni «questa chiesa fa parte del gruppo». Encima del nombre, su categoria. */
+  function marcarCategoria(s) {
+    var altra = !ES_CHIESA(s);
+    document.body.classList.toggle('scheda-altra', altra);
+    if (!altra) return;
+    var eb = document.querySelector('.hero-sede .eyebrow');
+    if (eb) { eb.textContent = TR(CATEGORIA(s)); eb.classList.add('sp-cat'); }
+    var h1 = document.querySelector('.hero-sede h1');
+    if (h1 && h1.firstChild && h1.firstChild.nodeType === 3) {
+      while (h1.firstChild && h1.firstChild.nodeName !== 'EM') h1.removeChild(h1.firstChild);
+    }
+    var chi = document.getElementById('sp-chi'); if (chi) chi.hidden = true;
+    var dn = document.querySelector('#sp-dona h2'); if (dn) dn.textContent = texto('sp_dn_h2_altra', 'Sostieni questa realtà.');
+    var ah = document.querySelector('#sedi h2'); if (ah) ah.textContent = texto('sp_altre_h_altra', 'Le chiese del Gruppo Cristiano');
   }
 
   /* --- una direccion que no es ninguna iglesia -----------------------------

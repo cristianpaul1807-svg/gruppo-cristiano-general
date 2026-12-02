@@ -205,7 +205,11 @@ function correoNumero(g: any, a: string, lingua: string, token: string | null) {
 // iglesia tambien esta suscrito, va una vez, con su enlace de baja.
 async function destinatari() {
   const iscr = await leer("iscritto?confermato=eq.true&select=email,token,lingua");
-  const sedi = await leer("sede?publicada=eq.true&select=email");
+  // Solo las iglesias del grupo: una ficha con categoria (un ministerio...) no
+  // recibe los correos del grupo. Si la base aun no tiene la columna, como antes.
+  const conCat = await db("sede?publicada=eq.true&select=email,categoria");
+  const sedi = (conCat.ok ? await conCat.json() : await leer("sede?publicada=eq.true&select=email"))
+    .filter((s: any) => !String(s.categoria || "").trim());
   const vistos = new Set<string>(iscr.map((i: any) => String(i.email).toLowerCase()));
   const lista = iscr.map((i: any) => ({ email: i.email, lingua: i.lingua || "it", token: i.token }));
   for (const s of sedi) {
@@ -376,7 +380,11 @@ Deno.serve(async (req) => {
     if (e.avvisato) return json({ stato: "gia_inviato" });
     let chi = "", pagina = SITO + "/#eventi";
     if (e.cartella !== "generale") {
-      const s = (await leer("sede?id=eq." + encodeURIComponent(e.cartella) + "&select=id,citta"))[0];
+      const q = "sede?id=eq." + encodeURIComponent(e.cartella) + "&select=id,citta";
+      const rc = await db(q + ",categoria");
+      const s = (rc.ok ? await rc.json() : await leer(q))[0];
+      // El evento de una ficha que no es iglesia del grupo no va a la lista.
+      if (s && String(s.categoria || "").trim()) return json({ stato: "fuori_gruppo" });
       chi = "Gruppo Cristiano " + (s ? s.citta : e.cartella);
       pagina = SITO + "/" + e.cartella + "/#eventi";
     }

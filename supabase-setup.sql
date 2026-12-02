@@ -862,6 +862,42 @@ grant execute on function public.statistiche(date, text) to authenticated;
 
 notify pgrst, 'reload schema';
 
+-- ----------------------------------------------------------------------------
+-- LAS CATEGORIAS DE LAS FICHAS
+--
+-- Vacia = una iglesia del grupo (todas las de ahora). Con nombre = otra
+-- realidad que tiene su ficha y su acceso al panel igual que una iglesia (por
+-- ejemplo «Ministero senza scopo di lucro»), pero que NO es del grupo: en la
+-- portada sale solo su tarjeta, con su categoria, y nada mas suyo (ni en el
+-- mapa, ni sus eventos, ni sus pastores, ni en los correos del grupo).
+--
+-- La categoria la pone y la cambia SOLO el general: el responsable de una
+-- ficha puede tocar todo lo demas, pero no convertir su ficha en iglesia.
+-- ----------------------------------------------------------------------------
+alter table public.sede add column if not exists categoria text not null default '';
+do $$ begin
+  alter table public.sede add constraint sede_categoria_corta check (char_length(categoria) <= 60);
+exception when duplicate_object then null; end $$;
+
+create or replace function public.sede_categoria_solo_generale()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+begin
+  -- (sin usuario = el SQL Editor o una funcion del servidor: se deja)
+  if new.categoria is distinct from old.categoria and (select auth.uid()) is not null
+     and not public.es_generale() then
+    raise exception 'Solo l''amministratore generale può cambiare la categoria';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists sede_categoria_solo_generale on public.sede;
+create trigger sede_categoria_solo_generale
+  before update on public.sede
+  for each row execute function public.sede_categoria_solo_generale();
+
+notify pgrst, 'reload schema';
+
 -- ============================================================================
 -- DESPUES DE EJECUTAR ESTO — en este orden
 --
