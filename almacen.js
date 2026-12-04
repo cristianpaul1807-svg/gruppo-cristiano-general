@@ -151,7 +151,9 @@ var ALMACEN = (function () {
     function num(v) { return (v === '' || v === null || v === undefined) ? null : Number(v); }
     var fila = {
       id: s.id,
-      orden: s.orden || 0,
+      /* entero de la base (hasta 2.147.483.647): un orden fuera de rango no
+         se manda, que hace fallar el guardado entero */
+      orden: (Number(s.orden) > 0 && Number(s.orden) < 2147483647) ? Math.round(Number(s.orden)) : (Number(s.orden) < 0 ? 0 : (s.orden ? 999999 : 0)),
       citta: s.citta || '',
       via: s.via || '',
       cap: s.cap || '',

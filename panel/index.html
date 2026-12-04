@@ -1732,11 +1732,24 @@ function ponerMapa(dataUrl) {
   }
 }
 
+/* El orden de una ficha nueva: detras de la ultima. Antes era la hora en
+   milisegundos (1.796.385.998.380), y la columna `orden` de la base es un
+   integer, que llega hasta 2.147.483.647: crear cualquier ficha desde el
+   panel fallaba con «value ... is out of range for type integer». */
+function siguienteOrden() {
+  var max = 0;
+  SEDI_CARGADAS.concat(window.SEDI_BASE || []).forEach(function (s) {
+    var o = Number(s && s.orden);
+    if (isFinite(o) && o > max && o < 2000000000) max = o;
+  });
+  return max + 1;
+}
+
 function abrirEditor(sede) {
   /* Una iglesia nueva nace SIN id: se lo pone el guardado, sacado del nombre
      de la ciudad. Antes era 'sede-' + un numero, y eso habria sido su
      direccion para siempre: /sede-lq3x9k/ en vez de /massa-carrara/. */
-  editando = sede || { id: null, orden: Date.now() };
+  editando = sede || { id: null, orden: siguienteOrden() };
   $('#titulo-hoja').textContent = sede
     ? (ES_CHIESA(sede) ? 'Chiesa: ' + sede.citta : sede.citta + ' · ' + CATEGORIA(sede)) : 'Nuova scheda';
   $('#citta').value = editando.citta || '';
@@ -3047,7 +3060,7 @@ $('#f-sede').addEventListener('submit', function (e) {
     /* `!= null` y no `||`: la primera iglesia tiene orden 0, y `0 || ...`
        trata el 0 como si no hubiera nada. Con `||`, cada vez que alguien
        guardaba Parma, Parma saltaba al final de la lista. */
-    orden: editando.orden != null ? editando.orden : Date.now(),
+    orden: editando.orden != null ? editando.orden : siguienteOrden(),
     citta: citta,
     via: $('#via').value.trim(),
     cap: $('#cap').value.trim(),
