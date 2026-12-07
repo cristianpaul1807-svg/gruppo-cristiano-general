@@ -357,6 +357,9 @@ a.btn{text-decoration:none;}
 .stat-vacio{padding:26px 10px;text-align:center;color:var(--stone);font-size:14px;}
 .cat-ficha{display:inline-block;margin-bottom:6px;font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
   color:#1a1300;background:var(--ambar);border-radius:3px;padding:2px 8px;}
+.rec-sub{margin-top:4px;max-width:420px;}
+.rec-sub.logo{max-width:170px;}
+.rec-sub .pista{margin-top:6px;}
 </style>
 </head>
 <body>
@@ -976,6 +979,14 @@ a.btn{text-decoration:none;}
           <input type="text" id="lon" inputmode="decimal" placeholder="10.087606">
         </div>
       </div>
+      <!-- La forma facil: con la via y el CAP escritos, las coordenadas se
+           buscan solas (OpenStreetMap) y el mapa se genera. -->
+      <div class="campo">
+        <button class="btn mini" type="button" id="trova-coord" style="justify-self:start">📍 Trova le coordinate dall'indirizzo e genera la mappa</button>
+        <p class="pista">Scrivi via e CAP qui sopra e tocca il bottone. Se il punto non è giusto,
+          su Google Maps tieni premuto sul punto esatto, copia i due numeri che compaiono e incollali
+          nel campo «incolla qui il link» più in basso.</p>
+      </div>
 
       <div class="campo">
         <label for="web">Sito di questa chiesa</label>
@@ -986,19 +997,19 @@ a.btn{text-decoration:none;}
 
       <div class="campo" data-l="es">
         <label for="testo-es">Descripción en español</label>
-        <textarea id="testo-es" maxlength="240" rows="3" placeholder="Dos líneas sobre esta iglesia."></textarea>
+        <textarea id="testo-es" maxlength="1000" rows="3" placeholder="Dos líneas sobre esta iglesia."></textarea>
       </div>
       <div class="campo" data-l="en">
         <label for="testo-en">Description in English</label>
-        <textarea id="testo-en" maxlength="240" rows="3" placeholder="A couple of lines about this church."></textarea>
+        <textarea id="testo-en" maxlength="1000" rows="3" placeholder="A couple of lines about this church."></textarea>
       </div>
       <div class="campo" data-l="it">
-        <label for="testo">Descrizione <span id="cuenta" style="text-transform:none;letter-spacing:0;float:right">0 / 240</span></label>
-        <textarea id="testo" maxlength="240" rows="3"
+        <label for="testo">Descrizione <span id="cuenta" style="text-transform:none;letter-spacing:0;float:right">0 / 1000</span></label>
+        <textarea id="testo" maxlength="1000" rows="5"
           placeholder="Due righe su questa chiesa: chi siete, cosa si trova qui."></textarea>
-        <p class="pista">Massimo 240 caratteri — sono circa tre righe nella scheda, così
-          tutte le schede vengono uguali. Oltre i 180 il contatore avvisa: da qui esce anche
-          quello che legge Google, e Google taglia verso i 160.</p>
+        <p class="pista">Fino a 1000 caratteri. Nella pagina di questa scheda esce tutta; nella
+          scheda della pagina principale si vedono le prime righe, così tutte le schede vengono
+          uguali. Google legge le prime ~160 lettere: meglio che dicano subito chi siete.</p>
       </div>
 
       <div class="campo">
@@ -1080,6 +1091,7 @@ a.btn{text-decoration:none;}
             <button class="btn mini peligro" type="button" data-togli hidden>Togli</button>
           </div>
         </div>
+        <div class="rec-sub" id="rec-copertina"></div>
         <input type="hidden" id="copertina">
         <p class="pista">Esce in alto nella pagina della chiesa e nella sua scheda. Meglio
           orizzontale, e meglio se la gente è di spalle: chi si riconosce in faccia deve
@@ -1096,6 +1108,7 @@ a.btn{text-decoration:none;}
             <button class="btn mini peligro" type="button" data-togli hidden>Togli</button>
           </div>
         </div>
+        <div class="rec-sub logo" id="rec-logo"></div>
         <input type="hidden" id="logo">
         <p class="pista">Solo se questa chiesa ha un logo suo. Meglio un PNG con lo sfondo
           trasparente. Se non c'è, va bene così.</p>
@@ -1710,8 +1723,8 @@ $('#mas-horario').addEventListener('click', function () {
   var t = $('#testo'), c = $('#cuenta');
   function pintar() {
     var n = t.value.length;
-    c.textContent = n + ' / 240';
-    c.style.color = n > 180 ? 'var(--ambar, #f0c040)' : 'var(--stone)';
+    c.textContent = n + ' / 1000';
+    c.style.color = n > 900 ? 'var(--ambar, #f0c040)' : 'var(--stone)';
   }
   t.addEventListener('input', pintar);
   window.__contarTexto = pintar;
@@ -1768,6 +1781,7 @@ function abrirEditor(sede) {
   $('#copertina').value = editando.copertina || '';
   $('#foto_pastori').value = editando.foto_pastori || '';
   FOTOS_PENDIENTES = {};
+  RIT = RITAGLI(editando.ritagli);
   pintarSubida('copertina', editando.copertina || '');
   pintarSubida('logo', editando.logo || '');
   pintarSubida('foto_pastori', editando.foto_pastori || '');
@@ -1893,6 +1907,28 @@ function pintarSubida(tipo, url) {
   var togli = caja.querySelector('[data-togli]');
   if (url) { img.src = url; img.hidden = false; txt.hidden = true; togli.hidden = false; }
   else { img.removeAttribute('src'); img.hidden = true; txt.hidden = false; togli.hidden = true; }
+  pintarRecorte(tipo, url);
+}
+
+/* --- mover y agrandar la portada y el logo ----------------------------------
+   El mismo editor que las fotos de los pastores: se arrastra para elegir que
+   parte se ve y la barra agranda. Se guarda en la ficha (`ritagli`) y la web
+   lo aplica en la tarjeta y en la pagina. La portada se ve en el formato de la
+   tarjeta (16:10); el logo, en su circulo. */
+var RIT = {};
+var RIT_FORMA = { copertina: { aspecto: '16 / 10' }, logo: { aspecto: '1 / 1', redondo: true } };
+function pintarRecorte(tipo, url) {
+  var cont = $('#rec-' + tipo);
+  if (!cont) return;
+  cont.textContent = '';
+  var previa = $('#sub-' + tipo + ' .subida-previa');
+  if (!url) { if (previa) previa.hidden = false; return; }
+  if (previa) previa.hidden = true;        // el editor ya la ensena, mas grande
+  var obj = { foto: url, crop: RIT[tipo] };
+  cont.appendChild(editorRecorte(obj, RIT_FORMA[tipo], function () { RIT[tipo] = obj.crop; }));
+  var p = document.createElement('p'); p.className = 'pista';
+  p.textContent = 'Trascina la foto per scegliere cosa si vede, e usa lo zoom per ingrandirla.';
+  cont.appendChild(p);
 }
 
 TIPOS_FOTO.forEach(function (tipo) {
@@ -1905,6 +1941,7 @@ TIPOS_FOTO.forEach(function (tipo) {
     $('#err-sede').textContent = '';
     achicar(f, TAMANOS[tipo], tipo).then(function (blob) {
       FOTOS_PENDIENTES[tipo] = blob;
+      delete RIT[tipo];
       pintarSubida(tipo, URL.createObjectURL(blob));
     }).catch(function (e) {
       $('#err-sede').textContent = e.message;
@@ -1912,6 +1949,7 @@ TIPOS_FOTO.forEach(function (tipo) {
   });
   caja.querySelector('[data-togli]').addEventListener('click', function () {
     FOTOS_PENDIENTES[tipo] = 'quitar';
+    delete RIT[tipo];
     pintarSubida(tipo, '');
   });
 });
@@ -2960,7 +2998,17 @@ $('#pegar').addEventListener('input', function () {
   var t = $('#pegar').value;
   var m = t.match(/coordinate=(-?\d+\.\d+),\s*(-?\d+\.\d+)/)
        || t.match(/[@](-?\d+\.\d+),(-?\d+\.\d+)/)
-       || t.match(/(?:query|destination|ll|sll)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/);
+       || t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)
+       || t.match(/(?:query|destination|ll|sll|q)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/)
+       /* los dos numeros solos: es lo que copia Google al mantener pulsado un punto */
+       || t.match(/^\s*(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})\s*$/);
+  /* El enlace corto que da Google al compartir desde el movil
+     (maps.app.goo.gl/...) no lleva las coordenadas dentro: desde aqui no se
+     pueden sacar. Se dice que hacer, en vez de no hacer nada. */
+  if (!m && /maps\.app\.goo\.gl|goo\.gl\/maps/i.test(t)) {
+    $('#err-sede').textContent = 'Questo link corto di Google non contiene le coordinate. Tocca «Trova le coordinate '
+      + 'dall\'indirizzo», oppure su Google Maps tieni premuto sul punto e incolla qui i due numeri (es. 44.80, 10.29).';
+  }
   if (m) {
     $('#lat').value = m[1];
     $('#lon').value = m[2];
@@ -2990,6 +3038,41 @@ $('#pegar').addEventListener('input', function () {
       $('#citta').value = nom.replace(/^gruppo\s+cristiano\s*/i, '').trim() || nom;
     } catch (e) {}
   }
+});
+
+/* Las coordenadas a partir de la direccion, con el buscador de OpenStreetMap
+   (el mismo mapa de las tarjetas). Despues genera el mapa sola. */
+$('#trova-coord').addEventListener('click', function () {
+  var via = $('#via').value.trim(), cap = $('#cap').value.trim();
+  if (!via || !cap) { $('#err-sede').textContent = 'Prima scrivi la via e il CAP con la città.'; return; }
+  var b = $('#trova-coord'), txt = b.textContent;
+  b.disabled = true; b.textContent = 'Cerco…'; $('#err-sede').textContent = '';
+  var q = (via + ', ' + cap.replace(/\s*\([A-Z]{2}\)\s*$/, '')).replace(/\s+/g, ' ');
+  /* Primero solo direcciones (portales y calles): sin eso, «Via Pini 6» caia
+     en una parada de autobus llamada «Pini». Si asi no encuentra nada —el
+     nombre de la calle no es el oficial—, se busca mas amplio y se avisa. */
+  function buscar(soloDir) {
+    return fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=it&accept-language=it'
+      + (soloDir ? '&layer=address' : '') + '&q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+  var aprox = false;
+  buscar(true).then(function (l) {
+    if (l && l.length) return l;
+    aprox = true; return buscar(false);
+  })
+    .then(function (l) {
+      if (!l || !l.length) throw new Error('vuoto');
+      $('#lat').value = (+l[0].lat).toFixed(6); $('#lon').value = (+l[0].lon).toFixed(6);
+      avisar(aprox ? 'Posizione approssimata: controlla la mappa. Genero la mappa…' : 'Coordinate trovate. Genero la mappa…');
+      $('#generar').click();
+    })
+    .catch(function (e) {
+      $('#err-sede').textContent = e.message === 'vuoto'
+        ? 'Non trovo questo indirizzo. Controlla via e CAP, oppure incolla le coordinate da Google Maps.'
+        : 'Non riesco a cercare l\'indirizzo adesso. Riprova, oppure incolla le coordinate da Google Maps.';
+    })
+    .then(function () { b.disabled = false; b.textContent = txt; });
 });
 
 $('#generar').addEventListener('click', function () {
@@ -3083,6 +3166,7 @@ $('#f-sede').addEventListener('submit', function (e) {
     publicada: $('#publicada').checked,
     categoria: categoria,
     apple: $('#apple').value.trim(),
+    ritagli: RITAGLI(RIT),
     mapa: editando.mapa || ''
   };
   /* Primero suben las fotos nuevas (a la carpeta de ESTA iglesia: por eso el

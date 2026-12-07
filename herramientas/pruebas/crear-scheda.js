@@ -20,6 +20,7 @@ const sede = new Map([
   ['reggio-emilia', { id: 'reggio-emilia', orden: 2, citta: 'Reggio Emilia', publicada: true, categoria: '' }],
   ['massa-carrara', { id: 'massa-carrara', orden: 3, citta: 'Massa-Carrara', publicada: true, categoria: '' }],
 ]);
+const archivos = new Map();
 let fallos = 0;
 const ok = (c, t) => { console.log((c ? '  ✔ ' : '  ✘ ') + t); if (!c) fallos++; };
 const json = (r, st, b) => r.fulfill({ status: st, contentType: 'application/json', body: b === undefined ? '' : JSON.stringify(b) });
@@ -28,6 +29,8 @@ function revisar(d) {   // lo que la base real rechaza
   if (d.orden != null && (!Number.isInteger(d.orden) || d.orden > INT_MAX || d.orden < -INT_MAX - 1))
     return { code: '22003', message: 'value "' + d.orden + '" is out of range for type integer' };
   if (d.categoria != null && String(d.categoria).length > 60) return { code: '23514', message: 'sede_categoria_corta' };
+  for (const k of ['testo', 'testo_es', 'testo_en'])
+    if (d[k] != null && String(d[k]).length > 1000) return { code: '23514', message: 'new row violates check constraint "sede_testi_lunghi"' };
   return null;
 }
 
@@ -44,6 +47,16 @@ async function supabase(route) {
     if (mal) return json(route, 400, mal);
     if (m === 'PATCH') { const id = (u.searchParams.get('id') || '').slice(3); if (!sede.has(id)) return json(route, 200, []); sede.set(id, Object.assign({}, sede.get(id), d)); return json(route, 200, [sede.get(id)]); }
     if (m === 'POST') { sede.set(d.id, d); return json(route, 201); }
+  }
+  // el almacen de fotos: se guarda lo que se sube y se sirve despues
+  if (ruta.startsWith('/storage/v1/object/list/')) return json(route, 200, []);
+  if (ruta.startsWith('/storage/v1/object/public/')) {
+    const f = archivos.get(ruta.slice('/storage/v1/object/public/'.length));
+    return f ? route.fulfill({ status: 200, contentType: f.tipo, body: f.datos }) : json(route, 404, {});
+  }
+  if (ruta.startsWith('/storage/v1/object/') && m === 'POST') {
+    archivos.set(ruta.slice('/storage/v1/object/'.length), { tipo: req.headers()['content-type'], datos: req.postDataBuffer() });
+    return json(route, 200, { Key: ruta });
   }
   if (m === 'GET') return json(route, 200, ruta.startsWith('/functions/') ? {} : []);
   return json(route, 200, {});
@@ -98,6 +111,62 @@ async function supabase(route) {
   await p.click('#lista .ficha:has(h3:text-is("Fidenza")) button:text-is("Modifica")'); await p.waitForTimeout(400);
   await p.click('#f-sede button[type=submit]'); await p.waitForTimeout(1200);
   ok(sede.get('fidenza').orden === 1, 'guardar Fidenza no le cambia el orden');
+
+  console.log('\nLO QUE PIDIO EL PASTOR (diciembre 2026)');
+  const foto = path.join(__dirname, 'foto-prueba.png');
+  await p.click('#lista .ficha:has(h3:text-is("Uniti in Cristo")) button:text-is("Modifica")'); await p.waitForTimeout(500);
+  // descripcion larga
+  const largo = 'Ispirati dall’insegnamento di Gesù. '.repeat(20).slice(0, 599) + '.';
+  await p.fill('#testo', largo);
+  ok((await p.textContent('#cuenta')) === '600 / 1000', 'la descripcion admite 600 caracteres: ' + await p.textContent('#cuenta'));
+  // coordenadas pegadas como numeros, y aviso con el enlace corto de Google
+  await p.fill('#pegar', 'https://maps.app.goo.gl/AbCdEf123'); await p.waitForTimeout(200);
+  ok((await p.textContent('#err-sede')).includes('link corto'), 'con el enlace corto de Google explica que hacer');
+  await p.fill('#pegar', '44.807619, 10.293595'); await p.waitForTimeout(200);
+  ok((await p.inputValue('#lat')) === '44.807619' && (await p.inputValue('#lon')) === '10.293595', 'los dos numeros pegados llenan las coordenadas');
+  ok(await p.isVisible('#trova-coord'), 'esta el boton «Trova le coordinate dall’indirizzo»');
+  // portada y logo con recorte
+  await p.setInputFiles('#sub-copertina input[type=file]', foto); await p.waitForTimeout(1200);
+  await p.setInputFiles('#sub-logo input[type=file]', foto); await p.waitForTimeout(1200);
+  ok(await p.isVisible('#rec-copertina .rec-marco') && await p.isVisible('#rec-logo .rec-marco.redondo'), 'salen los editores para mover y agrandar portada y logo');
+  await p.$eval('#rec-copertina .rec-zoom input', e => { e.value = '1.8'; e.dispatchEvent(new Event('input')); });
+  const mc = await (await p.$('#rec-copertina .rec-marco')).boundingBox();
+  await p.mouse.move(mc.x + mc.width / 2, mc.y + mc.height / 2); await p.mouse.down();
+  await p.mouse.move(mc.x + mc.width / 2 + 40, mc.y + mc.height / 2 + 20, { steps: 5 }); await p.mouse.up();
+  await p.$eval('#rec-logo .rec-zoom input', e => { e.value = '1.4'; e.dispatchEvent(new Event('input')); });
+  await p.click('#f-sede button[type=submit]'); await p.waitForTimeout(2500);
+  const u2 = sede.get('uniti-in-cristo');
+  ok(u2.testo.length === 600, 'se guarda la descripcion entera (' + u2.testo.length + ')' + (u2.testo.length === 600 ? '' : ': ' + await p.textContent('#err-sede')));
+  ok(u2.ritagli && u2.ritagli.copertina && u2.ritagli.copertina.z === 1.8 && u2.ritagli.copertina.x < 50 && u2.ritagli.logo.z === 1.4,
+    'y los recortes: ' + JSON.stringify(u2.ritagli));
+  ok(/\/storage\/v1\/object\/public\/media\/uniti-in-cristo\/copertina-/.test(u2.copertina || ''), 'la portada se sube a su carpeta');
+
+  // la portada de la web
+  const ctx2 = await b.newContext({ viewport: { width: 360, height: 760 }, isMobile: true, hasTouch: true });
+  await ctx2.route('**/almacen.js', async r => {
+    let t = await (await r.fetch()).text();
+    t = t.replace(/url:\s*'[^']*'/, `url: '${URL_FALSA}'`).replace(/key:\s*'[^']*'/, `key: 'anon'`);
+    r.fulfill({ status: 200, contentType: 'application/javascript', body: t });
+  });
+  await ctx2.route(URL_FALSA + '/**', supabase);
+  await ctx2.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+  const w = await ctx2.newPage(); w.on('pageerror', e => errores.push('web: ' + e.message));
+  await w.goto(BASE + '/?lang=it', { waitUntil: 'load' }); await w.waitForTimeout(2500);
+  const h = await w.evaluate(() => ({
+    nombre: getComputedStyle(document.querySelector('nav .brand-text')).display,
+    enIglesias: !!document.querySelector('#sedi-lista #sede-uniti-in-cristo'),
+    bloque: !document.getElementById('altri-bloque').hidden,
+    titulo: document.querySelector('#altri-bloque h2').textContent,
+    enBloque: !!document.querySelector('#altri-lista #sede-uniti-in-cristo'),
+    zoom: (document.querySelector('#sede-uniti-in-cristo .sede-mappa.foto img') || {}).style.transform,
+    sello: !!document.querySelector('#sede-uniti-in-cristo .sello-marco img'),
+    lineas: getComputedStyle(document.querySelector('#sede-uniti-in-cristo .sede-testo')).webkitLineClamp
+  }));
+  ok(h.nombre !== 'none', 'a 360 px el nombre «Gruppo Cristiano» sale en la cabecera');
+  ok(h.bloque && !h.enIglesias && h.enBloque && h.titulo === 'Altri ministeri del Gruppo Cristiano', 'el ministerio va aparte, en «' + h.titulo + '»');
+  ok(h.zoom === 'scale(1.8)' && h.sello, 'en su tarjeta la portada sale agrandada y el logo recortado en su circulo');
+  ok(h.lineas === '5', 'en la tarjeta la descripcion larga se corta a 5 lineas');
+  await ctx2.close();
 
   ok(!errores.length, 'sin errores JS' + (errores.length ? ': ' + errores.join(' | ') : ''));
   console.log(fallos ? '\n' + fallos + ' FALLOS' : '\nTODO BIEN');

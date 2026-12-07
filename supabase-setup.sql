@@ -898,6 +898,23 @@ create trigger sede_categoria_solo_generale
 
 notify pgrst, 'reload schema';
 
+-- ----------------------------------------------------------------------------
+-- DESCRIPCIONES LARGAS Y RECORTES (diciembre 2026, lo pidio el pastor)
+--   - La descripcion de cada ficha pasa de 240 a 1000 caracteres (en la
+--     tarjeta de la portada se ven las primeras lineas; entera, en su pagina).
+--   - `ritagli`: como se ha movido y agrandado en el panel la foto de portada
+--     y el logo: {"copertina":{"x":50,"y":50,"z":1.4},"logo":{...}}
+-- ----------------------------------------------------------------------------
+alter table public.sede drop constraint if exists sede_testo_check;
+alter table public.sede drop constraint if exists sede_testo_es_check;
+alter table public.sede drop constraint if exists sede_testo_en_check;
+do $$ begin
+  alter table public.sede add constraint sede_testi_lunghi check
+    (char_length(testo) <= 1000 and char_length(testo_es) <= 1000 and char_length(testo_en) <= 1000);
+exception when duplicate_object then null; end $$;
+alter table public.sede add column if not exists ritagli jsonb not null default '{}'::jsonb;
+notify pgrst, 'reload schema';
+
 -- ============================================================================
 -- DESPUES DE EJECUTAR ESTO — en este orden
 --

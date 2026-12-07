@@ -82,6 +82,12 @@ function PASTORE(p) {
    pero que no es del grupo: en la portada sale solo su tarjeta. */
 function CATEGORIA(s) { return String((s && s.categoria) || '').replace(/\s+/g, ' ').trim().slice(0, 60); }
 function ES_CHIESA(s) { return !CATEGORIA(s); }
+/* Los recortes de la portada y del logo de una ficha, limpios. */
+function RITAGLI(r) {
+  var o = {};
+  ['copertina', 'logo'].forEach(function (k) { if (r && r[k] && typeof r[k] === 'object') o[k] = LIMPIA_RECORTE(r[k]); });
+  return o;
+}
 /* Como se llama hacia fuera: «Gruppo Cristiano Parma» o, si no es del grupo,
    solo su nombre. */
 function NOME_SCHEDA(s) { return s ? (ES_CHIESA(s) ? 'Gruppo Cristiano ' + s.citta : s.citta) : ''; }
@@ -146,7 +152,7 @@ var ALMACEN = (function () {
 
   /* La tabla y la pagina usan los mismos nombres de campo a proposito, asi que
      esto es casi una copia. Lo que hace falta es limpiar: la tabla no acepta
-     texto de mas de 240, ni cadena vacia donde espera un numero. */
+     texto de mas de 1000, ni cadena vacia donde espera un numero. */
   function aFila(s) {
     function num(v) { return (v === '' || v === null || v === undefined) ? null : Number(v); }
     var fila = {
@@ -158,11 +164,11 @@ var ALMACEN = (function () {
       via: s.via || '',
       cap: s.cap || '',
       web: s.web || '',
-      testo: (s.testo || '').slice(0, 240),
+      testo: (s.testo || '').slice(0, 1000),
       /* La descripcion en espanol y en ingles: las escribe la iglesia si
          quiere. Vacias, sale la italiana. */
-      testo_es: (s.testo_es || '').slice(0, 240),
-      testo_en: (s.testo_en || '').slice(0, 240),
+      testo_es: (s.testo_es || '').slice(0, 1000),
+      testo_en: (s.testo_en || '').slice(0, 1000),
       lingue: s.lingue || '',
       logo: s.logo || '',
       whatsapp: s.whatsapp || '',
@@ -183,6 +189,8 @@ var ALMACEN = (function () {
        trae; asi una ficha guardada sin ese dato no la pierde. (La base, ademas,
        solo deja cambiarla al general.) */
     if (s.categoria !== undefined) fila.categoria = CATEGORIA(s);
+    /* Como se recortan la foto de portada y el logo: {copertina:{x,y,z}, logo:{x,y,z}} */
+    if (s.ritagli !== undefined) fila.ritagli = RITAGLI(s.ritagli);
     return fila;
   }
 
@@ -195,7 +203,8 @@ var ALMACEN = (function () {
       foto_pastori: f.foto_pastori || '', donazioni: f.donazioni || {},
       pastori: f.pastori || [], social: f.social || {},
       lat: f.lat, lon: f.lon, orari: f.orari || [], apple: f.apple,
-      mapa: f.mapa, publicada: f.publicada, categoria: f.categoria || ''
+      mapa: f.mapa, publicada: f.publicada, categoria: f.categoria || '',
+      ritagli: f.ritagli || {}
     };
   }
 
@@ -472,6 +481,15 @@ var ALMACEN = (function () {
         return intentar(fila).catch(function (e) {
           if (/categoria/i.test(e.message || '') && 'categoria' in fila && !fila.categoria) {
             delete fila.categoria; return intentar(fila);
+          }
+          /* Sin la columna de los recortes (falta su SQL): sin recortes se
+             guarda igual; con recortes se dice, para no perderlos sin avisar. */
+          if (/ritagli/i.test(e.message || '') && 'ritagli' in fila) {
+            if (!Object.keys(fila.ritagli).length) { delete fila.ritagli; return intentar(fila); }
+            throw new Error('Per spostare e ingrandire la foto e il logo manca un passo nella banca dati.');
+          }
+          if (/testo(_es|_en)?_check/i.test(e.message || '')) {
+            throw new Error('La descrizione è più lunga di quanto accetta ancora la banca dati (manca il passo per le descrizioni lunghe).');
           }
           if (/categoria/i.test(e.message || '') && /column|colonna|schema/i.test(e.message || '')) {
             throw new Error('Manca un passo nella banca dati per le categorie (il SQL delle categorie).');

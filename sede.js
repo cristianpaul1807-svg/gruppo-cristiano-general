@@ -61,15 +61,26 @@
        direcciones https (o una imagen metida en la ficha, en la demo). Sin foto, la portada es la franja crema de siempre. */
     var cop = $('#sp-copertina'), lg = $('#sp-logo'), cab = $('#sp-hero');
     var urlCop = imagen(s.copertina), urlLogo = imagen(s.logo);
+    var rit = RITAGLI(s.ritagli);
     if (cop && cab) {
-      if (urlCop) { cop.src = urlCop; cop.hidden = false; cab.classList.add('con-foto'); }
+      if (urlCop) { cop.src = urlCop; cop.hidden = false; cab.classList.add('con-foto'); RECORTE(cop, rit.copertina); }
       else { cop.hidden = true; cop.removeAttribute('src'); cab.classList.remove('con-foto'); }
     }
     if (lg) {
       if (urlLogo) {
         lg.src = urlLogo; lg.hidden = false;
         lg.alt = texto('sd_alt_logo', 'Logo della chiesa di') + ' ' + s.citta;
+        /* Recortado en el panel: el circulo pasa a un marco y la imagen va
+           dentro, movida y agrandada como la dejaron. */
+        if (rit.logo) {
+          if (!lg.parentNode.classList.contains('sp-logo-marco')) {
+            var mk = document.createElement('div'); mk.className = 'sp-logo-marco';
+            lg.parentNode.insertBefore(mk, lg); mk.appendChild(lg);
+          }
+          RECORTE(lg, rit.logo);
+        }
       } else { lg.hidden = true; lg.removeAttribute('src'); }
+      if (lg.parentNode.classList.contains('sp-logo-marco')) lg.parentNode.hidden = !urlLogo;
     }
 
     /* --- la direccion, bajo el titulo --------------------------------------

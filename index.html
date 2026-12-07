@@ -147,7 +147,7 @@
 }
 </script>
 
-<link rel="stylesheet" href="estilo.css?v=17">
+<link rel="stylesheet" href="estilo.css?v=18">
 </head>
 <body>
 
@@ -292,6 +292,18 @@
     </div>
 
     <div class="sedi" id="sedi-lista"></div>
+
+    <!-- Las fichas que no son iglesias (ministerios, asociaciones...), aparte
+         de las iglesias. Escondido mientras no haya ninguna. Lo rellena app.js. -->
+    <div class="altri-bloque" id="altri-bloque" hidden>
+      <div class="sec-head centro reveal">
+        <p class="eyebrow" data-i18n="al_eyebrow">I ministeri</p>
+        <h2 data-i18n="al_h2">Altri ministeri del Gruppo Cristiano</h2>
+        <p data-i18n="al_p">Le realtà che servono accanto alle nostre chiese. Tocca una scheda
+          per conoscerle.</p>
+      </div>
+      <div class="sedi" id="altri-lista"></div>
+    </div>
   </div>
 </section>
 

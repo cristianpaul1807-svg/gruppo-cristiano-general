@@ -511,12 +511,18 @@ function MAPA_DE(sede) {
       var ic = document.createElement('img');
       ic.src = copertina; ic.loading = 'lazy'; ic.width = 1120; ic.height = 700;
       ic.alt = texto('sd_alt_foto', 'La chiesa di') + ' ' + sede.citta;
+      var rit = RITAGLI(sede.ritagli);
+      if (rit.copertina) RECORTE(ic, rit.copertina);
       cabecera.appendChild(ic);
       if (logo) {
         var se = document.createElement('img');
-        se.className = 'sello'; se.src = logo; se.loading = 'lazy';
+        se.src = logo; se.loading = 'lazy';
         se.alt = texto('sd_alt_logo', 'Logo della chiesa di') + ' ' + sede.citta;
-        cabecera.appendChild(se);
+        if (rit.logo) {
+          /* recortado en el panel: dentro de su circulo */
+          var sm = document.createElement('span'); sm.className = 'sello-marco';
+          RECORTE(se, rit.logo); sm.appendChild(se); cabecera.appendChild(sm);
+        } else { se.className = 'sello'; cabecera.appendChild(se); }
       }
     } else if (logo) {
       cabecera = document.createElement(pagina ? 'a' : 'div');
@@ -724,8 +730,18 @@ function MAPA_DE(sede) {
        asociaciones...), cada una con su categoria. Dentro de la pagina de una
        ficha, la lista de abajo es la de las iglesias del grupo y nada mas. */
     var pub = SEDI.filter(function (s) { return s.publicada !== false && s.id !== YO; });
-    pub.filter(ES_CHIESA).concat(YO ? [] : pub.filter(function (s) { return !ES_CHIESA(s); }))
-        .forEach(function (s, i) { lista.appendChild(tarjeta(s, i)); });
+    pub.filter(ES_CHIESA).forEach(function (s, i) { lista.appendChild(tarjeta(s, i)); });
+    /* Las demas, en la portada, en su propio bloque: «Altri ministeri del
+       Gruppo Cristiano». Lo pidieron ellos: no son iglesias y no deben salir
+       mezcladas con ellas. */
+    var bloque = document.getElementById('altri-bloque'), otras = document.getElementById('altri-lista');
+    if (bloque && otras) {
+      otras.textContent = '';
+      var altre = YO ? [] : pub.filter(function (s) { return !ES_CHIESA(s); });
+      altre.forEach(function (s, i) { otras.appendChild(tarjeta(s, i)); });
+      bloque.hidden = !altre.length;
+      if (observarReveal && altre.length) observarReveal(bloque);
+    }
     /* La tarjeta de "Le altre chiese" (la que pedia los datos de las demas
        iglesias) ya no sale: era para ellos, cuando faltaban datos, y en una
        web publica queda como una tarjeta a medio hacer. Las comunidades
@@ -1479,6 +1495,7 @@ var I18N = {
     versetto: "Isaías 55:5",
     hero_cta1: "Encuentra una comunidad", hero_cta2: "Quiénes somos",
     cue: "Baja",
+    al_eyebrow: "Los ministerios", al_h2: "Otros ministerios del Gruppo Cristiano", al_p: "Las realidades que sirven junto a nuestras iglesias. Toca una ficha para conocerlas.",
     sd_eyebrow: "Las comunidades",
     sd_h2: "Nuestras comunidades",
     sd_p: "Toca una ficha y se abre la página de esa iglesia: horarios, pastores y cómo llegar.",
@@ -1584,6 +1601,7 @@ var I18N = {
     versetto: "Isaiah 55:5",
     hero_cta1: "Find a community", hero_cta2: "About us",
     cue: "Scroll",
+    al_eyebrow: "Ministries", al_h2: "Other ministries of the Gruppo Cristiano", al_p: "The ministries that serve alongside our churches. Tap a card to find out more.",
     sd_eyebrow: "Communities",
     sd_h2: "Our communities",
     sd_p: "Tap a card to open that church's page: meeting times, pastors and how to get there.",
