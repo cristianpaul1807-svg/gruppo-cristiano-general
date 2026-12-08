@@ -377,6 +377,9 @@
     }
     var chi = document.getElementById('sp-chi'); if (chi) chi.hidden = true;
     var dn = document.querySelector('#sp-dona h2'); if (dn) dn.textContent = texto('sp_dn_h2_altra', 'Sostieni questa realtà.');
+    /* no hay pastores: hay responsables, cada uno con su titulo */
+    var pa = document.querySelector('#sp-pastori-bloque h2'); if (pa) pa.textContent = texto('sp_pastori_altra', 'Responsabili');
+    var co = document.querySelector('#sp-contatti-bloque h2'); if (co) co.textContent = texto('sp_contatti_altra', 'Parla con noi');
     var ah = document.querySelector('#sedi h2'); if (ah) ah.textContent = texto('sp_altre_h_altra', 'Le chiese del Gruppo Cristiano');
   }
 

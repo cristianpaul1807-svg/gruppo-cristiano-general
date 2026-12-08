@@ -971,7 +971,7 @@ function MAPA_DE(sede) {
      texto en los tres. */
   var crudas = [];
   function pintar() {
-    fotos = crudas.map(function (f) { return { src: IMAGEN(f.url), testo: LOC(f, 'testo') }; })
+    fotos = crudas.map(function (f) { return { src: IMAGEN(f.url), testo: LOC(f, 'testo'), crop: f.crop }; })
       .filter(function (f) { return f.src; });
     cont.textContent = '';
     if (!fotos.length) { sec.hidden = true; return; }
@@ -981,6 +981,8 @@ function MAPA_DE(sede) {
       b.setAttribute('aria-label', f.testo || ('Foto ' + (i + 1)));
       var img = document.createElement('img');
       img.src = f.src; img.alt = f.testo || ''; img.loading = 'lazy'; img.decoding = 'async';
+      /* movida y agrandada en el panel, para que se vea lo que importa (las caras) */
+      if (f.crop && typeof f.crop === 'object' && Object.keys(f.crop).length) RECORTE(img, f.crop);
       b.appendChild(img);
       b.addEventListener('click', function () { abrir(i); });
       fig.appendChild(b);
@@ -1500,7 +1502,7 @@ var I18N = {
     sd_h2: "Nuestras comunidades",
     sd_p: "Toca una ficha y se abre la página de esa iglesia: horarios, pastores y cómo llegar.",
     sd_vai: "Cómo llegar", sd_sito: "Ir a su web", sd_orari: "Horarios",
-    sd_ver_scheda: "Descubre más", sp_dn_h2_altra: "Apoya esta realidad.", sp_altre_h_altra: "Las iglesias del Gruppo Cristiano", sd_ver: "Ver la iglesia", sd_ver_aria: "La iglesia de",
+    sd_ver_scheda: "Descubre más", sp_dn_h2_altra: "Apoya esta realidad.", sp_pastori_altra: "Responsables", sp_contatti_altra: "Habla con nosotros", sp_altre_h_altra: "Las iglesias del Gruppo Cristiano", sd_ver: "Ver la iglesia", sd_ver_aria: "La iglesia de",
     /* --- la página de cada iglesia --- */
     sp_torna: "Todas las comunidades",
     sp_eyebrow: "Una iglesia del grupo",
@@ -1606,7 +1608,7 @@ var I18N = {
     sd_h2: "Our communities",
     sd_p: "Tap a card to open that church's page: meeting times, pastors and how to get there.",
     sd_vai: "Get directions", sd_sito: "Visit website", sd_orari: "Times",
-    sd_ver_scheda: "Find out more", sp_dn_h2_altra: "Support this ministry.", sp_altre_h_altra: "The Gruppo Cristiano churches", sd_ver: "See the church", sd_ver_aria: "The church in",
+    sd_ver_scheda: "Find out more", sp_dn_h2_altra: "Support this ministry.", sp_pastori_altra: "Leadership", sp_contatti_altra: "Talk to us", sp_altre_h_altra: "The Gruppo Cristiano churches", sd_ver: "See the church", sd_ver_aria: "The church in",
     sp_torna: "All communities",
     sp_eyebrow: "A church of the group",
     sp_dove: "Where we are", sp_quando: "When we meet",

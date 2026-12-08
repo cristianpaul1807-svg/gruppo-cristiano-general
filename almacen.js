@@ -682,8 +682,12 @@ var ALMACEN = (function () {
        ====================================================================== */
     leerFotos: function (cartella) {
       if (conBase) {
-        return rest('foto?select=id,cartella,url,testo,testo_es,testo_en,orden&cartella=eq.' + encodeURIComponent(cartella)
-          + '&order=orden.asc,creada.asc', {}, false).catch(function () { return []; })
+        /* con el recorte de cada foto si la base ya tiene la columna; si no
+           (falta su SQL), como antes */
+        var q = '&cartella=eq.' + encodeURIComponent(cartella) + '&order=orden.asc,creada.asc';
+        return rest('foto?select=id,cartella,url,testo,testo_es,testo_en,orden,crop' + q, {}, false)
+          .catch(function () { return rest('foto?select=id,cartella,url,testo,testo_es,testo_en,orden' + q, {}, false); })
+          .catch(function () { return []; })
           .then(function (f) { return f || []; });
       }
       return Promise.resolve(fotosDemo().filter(function (f) { return f.cartella === cartella; })
@@ -717,6 +721,8 @@ var ALMACEN = (function () {
         if (datos[k] !== undefined) d[k] = String(datos[k] || '').slice(0, 200);
       });
       if (datos.orden !== undefined) d.orden = datos.orden;
+      /* como se ve la foto en la galeria: movida y agrandada en el panel */
+      if (datos.crop !== undefined) d.crop = LIMPIA_RECORTE(datos.crop);
       if (!conBase) {
         var todas = fotosDemo();
         todas.forEach(function (f) { if (f.id === id) Object.assign(f, d); });
@@ -725,7 +731,10 @@ var ALMACEN = (function () {
       }
       return rest('foto?id=eq.' + encodeURIComponent(id), {
         method: 'PATCH', headers: { 'Prefer': 'return=representation' }, body: JSON.stringify(d)
-      }, true).then(function (f) { if (!f || !f.length) throw new Error('non è una foto tua'); });
+      }, true).then(function (f) { if (!f || !f.length) throw new Error('non è una foto tua'); }, function (e) {
+        if (/crop/i.test(e.message || '')) throw new Error('per spostare e ingrandire le foto manca un passo nella banca dati');
+        throw e;
+      });
     },
 
     togliFoto: function (foto) {

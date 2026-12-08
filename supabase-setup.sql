@@ -915,6 +915,13 @@ exception when duplicate_object then null; end $$;
 alter table public.sede add column if not exists ritagli jsonb not null default '{}'::jsonb;
 notify pgrst, 'reload schema';
 
+-- ----------------------------------------------------------------------------
+-- EL RECORTE DE CADA FOTO DE LA GALERIA (diciembre 2026): movida y agrandada
+-- en el panel para que se vea lo importante (las caras). {"x":50,"y":40,"z":1.3}
+-- ----------------------------------------------------------------------------
+alter table public.foto add column if not exists crop jsonb not null default '{}'::jsonb;
+notify pgrst, 'reload schema';
+
 -- ============================================================================
 -- DESPUES DE EJECUTAR ESTO — en este orden
 --

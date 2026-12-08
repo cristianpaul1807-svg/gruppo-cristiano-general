@@ -204,14 +204,14 @@ a.btn{text-decoration:none;}
 
 /* --- galeria ---------------------------------------------------------------- */
 .gal-lista{display:grid;gap:12px;margin:6px 0 18px;}
-.gal-item{display:grid;grid-template-columns:132px 1fr;gap:14px;align-items:start;padding:12px;
+.gal-item{display:grid;grid-template-columns:180px 1fr;gap:14px;align-items:start;padding:12px;
   border:1px solid var(--line);border-radius:6px;background:var(--ink-3);}
 .gal-item img{width:132px;aspect-ratio:4/3;object-fit:cover;border-radius:4px;display:block;}
 .gal-item textarea{width:100%;min-height:74px;resize:vertical;padding:9px 11px;background:var(--ink-2);
   color:var(--bone);border:1px solid var(--line-strong);border-radius:4px;font:400 14px/1.5 'Inter',sans-serif;}
 .gal-item .gal-acc{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center;}
 .gal-item .gal-acc span{font-size:11.5px;color:var(--stone);margin-left:auto;}
-@media (max-width:520px){ .gal-item{grid-template-columns:92px 1fr;gap:10px;padding:10px;} .gal-item img{width:92px;} }
+@media (max-width:520px){ .gal-item{grid-template-columns:1fr;gap:10px;padding:10px;} .gal-item .rec{max-width:260px;} }
 .gal-vacia{padding:22px;text-align:center;color:var(--stone);font-size:14px;border:1px dashed var(--line-strong);border-radius:6px;}
 #galeria-capa .hoja{max-width:760px;}
 #galeria-capa label.btn{cursor:pointer;}
@@ -719,7 +719,7 @@ a.btn{text-decoration:none;}
     <p class="error" id="err-gal" role="alert"></p>
     <div class="pie-hoja">
       <button class="btn" type="button" id="gal-cerrar">Chiudi</button>
-      <button class="btn piena" type="button" id="gal-salva" disabled>Salva i testi</button>
+      <button class="btn piena" type="button" id="gal-salva" disabled>Salva le modifiche</button>
     </div>
   </div>
 </div>
@@ -1037,7 +1037,7 @@ a.btn{text-decoration:none;}
            mismo), nombre, papel y unas lineas. Salen en la pagina de esta
            iglesia y, con los de las demas, en la portada. -->
       <div class="campo">
-        <label>Pastori</label>
+        <label id="et-pastori">Pastori</label>
         <div class="past-lista" id="pastori-lista"></div>
         <button class="btn mini" type="button" id="mas-pastore" style="justify-self:start;margin-top:4px">+ Aggiungi pastore</button>
         <p class="pista">Per ognuno: foto, nome, ruolo e due righe di presentazione. Escono nella
@@ -1611,7 +1611,17 @@ function editorRecorte(obj, opc, alCambiar) {
    Una ficha por pastor. La foto se sube al elegirla (a <iglesia>/pastori/) y
    se recorta aqui mismo; las que se quedan sin usar se borran al guardar. */
 var PAST = [], PAST_TOPE = 8;
+/* ¿La ficha que se edita es una iglesia? (el general la puede estar cambiando
+   ahora mismo en «Tipo di scheda»). En las que no, no hay «pastori»: hay
+   responsables, cada uno con su titolo (presidente, segretaria...). */
+function edEsChiesa() {
+  if (esGenerale() && $('#categoria')) return $('#categoria').value === '';
+  return ES_CHIESA(editando);
+}
 function pintarPastori() {
+  var chiesa = edEsChiesa();
+  $('#et-pastori').textContent = chiesa ? 'Pastori' : 'Responsabili';
+  $('#mas-pastore').textContent = chiesa ? '+ Aggiungi pastore' : '+ Aggiungi responsabile';
   var cont = $('#pastori-lista'); cont.textContent = '';
   PAST.forEach(function (p, i) {
     var it = document.createElement('div'); it.className = 'past-item';
@@ -1652,7 +1662,7 @@ function pintarPastori() {
       der.appendChild(e);
     }
     campo('nome', 'text', 'Nome e cognome', 120);
-    campo('ruolo', 'text', 'Ruolo (es. pastore, pastore giovani)', 80, 'it');
+    campo('ruolo', 'text', edEsChiesa() ? 'Ruolo (es. pastore, pastore giovani)' : 'Titolo (es. presidente, segretaria)', 80, 'it');
     campo('ruolo_es', 'text', 'Cargo en español (facoltativo)', 80, 'es');
     campo('ruolo_en', 'text', 'Role in English (optional)', 80, 'en');
     campo('info', 'area', 'Due righe su di lui o lei (facoltativo)', 600, 'it');
@@ -1665,7 +1675,7 @@ function pintarPastori() {
     }
     b('↑', '', function () { var x = PAST[i]; PAST[i] = PAST[i - 1]; PAST[i - 1] = x; pintarPastori(); }, i === 0);
     b('↓', '', function () { var x = PAST[i]; PAST[i] = PAST[i + 1]; PAST[i + 1] = x; pintarPastori(); }, i === PAST.length - 1);
-    b('Togli pastore', 'peligro', function () { if (!confirm('Tolgo ' + (p.nome || 'questo pastore') + '?')) return; PAST.splice(i, 1); pintarPastori(); });
+    b('Togli', 'peligro', function () { if (!confirm('Tolgo ' + (p.nome || 'questa persona') + '?')) return; PAST.splice(i, 1); pintarPastori(); });
     der.appendChild(acc);
     it.appendChild(izq); it.appendChild(der);
     cont.appendChild(it);
@@ -1850,6 +1860,7 @@ $('#categoria').addEventListener('change', function () {
   $('#categoria-nuova').hidden = !nueva;
   if (nueva) $('#categoria-nuova').focus();
   etiquetaNombre();
+  pintarPastori();
 });
 
 function cerrarEditor() {
@@ -2115,7 +2126,15 @@ function pintarGaleria() {
   }
   GAL.fotos.forEach(function (f, i) {
     var it = document.createElement('div'); it.className = 'gal-item';
-    var img = document.createElement('img'); img.src = f.url; img.alt = ''; img.loading = 'lazy';
+    /* La foto se mueve y se agranda aqui mismo (como las de los pastores), en
+       el formato de la galeria del sitio (4:3). Se guarda con «Salva». */
+    var cam0 = GAL.cambios[f.id] || {};
+    var obj = { foto: f.url, crop: cam0.crop || f.crop };
+    var img = editorRecorte(obj, { aspecto: '4 / 3' }, function () {
+      var x = GAL.cambios[f.id] || (GAL.cambios[f.id] = {});
+      x.crop = obj.crop;
+      $('#gal-salva').disabled = false;
+    });
     var der = document.createElement('div');
     var cuenta = document.createElement('span');
     var tas = [];
@@ -2203,7 +2222,7 @@ $('#gal-salva').addEventListener('click', function () {
   Promise.all(ids.map(function (id) { return ALMACEN.cambiaFoto(id, GAL.cambios[id]); }))
     .then(function () {
       GAL.cambios = {};
-      avisar('Testi salvati.');
+      avisar('Salvato: lo vedi già sul sito.');
       return cargarGaleria(false);
     }).catch(function (e) {
       $('#err-gal').textContent = 'Non sono riuscito a salvarli: ' + e.message;

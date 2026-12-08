@@ -21,6 +21,7 @@ const sede = new Map([
   ['massa-carrara', { id: 'massa-carrara', orden: 3, citta: 'Massa-Carrara', publicada: true, categoria: '' }],
 ]);
 const archivos = new Map();
+const galeria = [{ id: 'g1', cartella: 'generale', url: URL_FALSA + '/storage/v1/object/public/media/generale/galleria/foto-1.png', testo: 'La cena', orden: 1 }];
 let fallos = 0;
 const ok = (c, t) => { console.log((c ? '  ✔ ' : '  ✘ ') + t); if (!c) fallos++; };
 const json = (r, st, b) => r.fulfill({ status: st, contentType: 'application/json', body: b === undefined ? '' : JSON.stringify(b) });
@@ -47,6 +48,11 @@ async function supabase(route) {
     if (mal) return json(route, 400, mal);
     if (m === 'PATCH') { const id = (u.searchParams.get('id') || '').slice(3); if (!sede.has(id)) return json(route, 200, []); sede.set(id, Object.assign({}, sede.get(id), d)); return json(route, 200, [sede.get(id)]); }
     if (m === 'POST') { sede.set(d.id, d); return json(route, 201); }
+  }
+  if (ruta === '/rest/v1/foto') {
+    const c = (u.searchParams.get('cartella') || '').slice(3), id = (u.searchParams.get('id') || '').slice(3);
+    if (m === 'GET') return json(route, 200, galeria.filter(f => !c || f.cartella === c));
+    if (m === 'PATCH') { const f = galeria.find(x => x.id === id); Object.assign(f, req.postDataJSON()); return json(route, 200, [f]); }
   }
   // el almacen de fotos: se guarda lo que se sube y se sirve despues
   if (ruta.startsWith('/storage/v1/object/list/')) return json(route, 200, []);
@@ -167,6 +173,37 @@ async function supabase(route) {
   ok(h.zoom === 'scale(1.8)' && h.sello, 'en su tarjeta la portada sale agrandada y el logo recortado en su circulo');
   ok(h.lineas === '5', 'en la tarjeta la descripcion larga se corta a 5 lineas');
   await ctx2.close();
+
+  console.log('\nRESPONSABILI Y GALERIA (diciembre 2026)');
+  archivos.set('media/generale/galleria/foto-1.png', { tipo: 'image/png', datos: fs.readFileSync(foto) });
+  await p.click('#lista .ficha:has(h3:text-is("Uniti in Cristo")) button:text-is("Modifica")'); await p.waitForTimeout(500);
+  ok((await p.textContent('#et-pastori')) === 'Responsabili' && (await p.textContent('#mas-pastore')) === '+ Aggiungi responsabile',
+    'en un ministerio el panel dice «Responsabili», no «Pastori»');
+  await p.click('#mas-pastore'); await p.waitForTimeout(200);
+  ok((await p.getAttribute('#pastori-lista input[placeholder^="Titolo"]', 'placeholder') || '').includes('presidente'), 'y el titulo de cada uno: «Titolo (es. presidente…)»');
+  await p.click('#cancelar');
+  await p.click('#lista .ficha:has(h3:text-is("Fidenza")) button:text-is("Modifica")'); await p.waitForTimeout(500);
+  ok((await p.textContent('#et-pastori')) === 'Pastori', 'en una iglesia sigue «Pastori»');
+  await p.click('#cancelar');
+  // galeria: mover y agrandar una foto
+  await p.click('#sito-galeria'); await p.waitForTimeout(1200);
+  ok(await p.isVisible('#gal-lista .rec-marco'), 'en la galeria cada foto tiene su editor para mover y agrandar');
+  await p.$eval('#gal-lista .rec-zoom input', e => { e.value = '1.6'; e.dispatchEvent(new Event('input')); });
+  ok(!(await p.isDisabled('#gal-salva')), 'tocar el recorte activa «Salva le modifiche»');
+  await p.click('#gal-salva'); await p.waitForTimeout(1200);
+  ok(galeria[0].crop && galeria[0].crop.z === 1.6, 'se guarda el recorte de la foto: ' + JSON.stringify(galeria[0].crop));
+  const ctx3 = await b.newContext({ viewport: { width: 1200, height: 900 } });
+  await ctx3.route('**/almacen.js', async r => {
+    let t = await (await r.fetch()).text();
+    t = t.replace(/url:\s*'[^']*'/, `url: '${URL_FALSA}'`).replace(/key:\s*'[^']*'/, `key: 'anon'`);
+    r.fulfill({ status: 200, contentType: 'application/javascript', body: t });
+  });
+  await ctx3.route(URL_FALSA + '/**', supabase);
+  await ctx3.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+  const v = await ctx3.newPage(); v.on('pageerror', e => errores.push('web: ' + e.message));
+  await v.goto(BASE + '/?lang=it', { waitUntil: 'load' }); await v.waitForTimeout(2500);
+  ok((await v.$eval('#galleria-lista img', i => i.style.transform).catch(() => '')) === 'scale(1.6)', 'en la galeria del sitio la foto sale agrandada como en el panel');
+  await ctx3.close();
 
   ok(!errores.length, 'sin errores JS' + (errores.length ? ': ' + errores.join(' | ') : ''));
   console.log(fallos ? '\n' + fallos + ' FALLOS' : '\nTODO BIEN');
