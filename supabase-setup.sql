@@ -922,6 +922,27 @@ notify pgrst, 'reload schema';
 alter table public.foto add column if not exists crop jsonb not null default '{}'::jsonb;
 notify pgrst, 'reload schema';
 
+-- ----------------------------------------------------------------------------
+-- EL PROMEMORIA DE LOS EVENTOS, 24 HORAS ANTES (diciembre 2026)
+-- Cada hora la base llama a la funcion giornalino (azione "promemoria"), que
+-- manda el aviso de los eventos de manana cuando faltan 24 h para su hora.
+-- `promemoria` = cuando se mando (null = todavia no): nunca sale dos veces.
+-- ----------------------------------------------------------------------------
+alter table public.evento add column if not exists promemoria timestamptz;
+create extension if not exists pg_net with schema extensions;
+create extension if not exists pg_cron;
+do $$ begin
+  perform cron.unschedule('promemoria-eventi');
+exception when others then null; end $$;
+select cron.schedule('promemoria-eventi', '7 * * * *', $cron$
+  select net.http_post(
+    url := 'https://ifmrqbnnvlmnrfbseonr.supabase.co/functions/v1/giornalino',
+    headers := '{"Content-Type": "application/json"}'::jsonb,
+    body := '{"azione": "promemoria"}'::jsonb
+  );
+$cron$);
+notify pgrst, 'reload schema';
+
 -- ============================================================================
 -- DESPUES DE EJECUTAR ESTO — en este orden
 --

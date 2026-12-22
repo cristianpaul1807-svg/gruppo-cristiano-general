@@ -100,6 +100,8 @@ const T: Record<string, Record<string, string>> = {
     saluto: "Con affetto in Cristo,",
     motto: "Un’unica famiglia di comunità cristiane",
     ev_ogg: "Nuovo evento",
+    pr_ogg: "Promemoria: domani",
+    pr_h: "Promemoria · è domani",
     ev_h: "Nuovo evento",
     ev_gruppo: "Tutto il Gruppo Cristiano",
     ev_btn: "Vedi l’annuncio",
@@ -119,6 +121,8 @@ const T: Record<string, Record<string, string>> = {
     saluto: "Con cariño en Cristo,",
     motto: "Una única familia de comunidades cristianas",
     ev_ogg: "Nuevo evento",
+    pr_ogg: "Recordatorio: mañana",
+    pr_h: "Recordatorio · es mañana",
     ev_h: "Nuevo evento",
     ev_gruppo: "Todo el Gruppo Cristiano",
     ev_btn: "Ver el anuncio",
@@ -138,6 +142,8 @@ const T: Record<string, Record<string, string>> = {
     saluto: "With love in Christ,",
     motto: "One family of Christian communities",
     ev_ogg: "New event",
+    pr_ogg: "Reminder: tomorrow",
+    pr_h: "Reminder · it’s tomorrow",
     ev_h: "New event",
     ev_gruppo: "The whole Gruppo Cristiano",
     ev_btn: "See the announcement",
@@ -223,7 +229,7 @@ function loc(o: any, k: string, l: string) { return (l !== "it" && o[k + "_" + l
 function testoHtml(tx: string) {
   return esc(tx).split(/\n\s*\n/).map((p) => "<p style=\"margin:0 0 10px\">" + p.replace(/\n/g, "<br>") + "</p>").join("");
 }
-function correoEvento(e: any, chi: string, pagina: string, a: string, lingua: string, token: string | null) {
+function correoEvento(e: any, chi: string, pagina: string, a: string, lingua: string, token: string | null, promemoria = false) {
   const tt = t(lingua);
   const loc2 = { it: "it-IT", es: "es-ES", en: "en-GB" }[lingua] || "it-IT";
   let quando = e.giorno;
@@ -244,14 +250,14 @@ function correoEvento(e: any, chi: string, pagina: string, a: string, lingua: st
   const baja = token ? FN + "?azione=baja&t=" + token : "";
   const cartel = e.foto
     ? `<p style="text-align:center;margin:18px 0"><img src="${esc(e.foto)}" alt="" width="320" style="max-width:100%;width:320px;height:auto;border-radius:8px"></p>` : "";
-  const cuerpo = `<p style="margin:0 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#8c6614;font-weight:bold">${esc(tt.ev_h)} · ${esc(chi)}</p>
+  const cuerpo = `<p style="margin:0 0 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#8c6614;font-weight:bold">${esc(promemoria ? tt.pr_h : tt.ev_h)} · ${esc(chi)}</p>
 <h1 style="font-family:Georgia,serif;font-weight:normal;font-size:26px;margin:0 0 12px;line-height:1.25">${esc(titolo)}</h1>
 <p style="margin:0 0 4px;font-weight:bold">${esc(quando)}${e.ora ? " · " + esc(e.ora) : ""}</p>
 ${e.luogo ? `<p style="margin:0 0 14px;color:#5c677f">${esc(e.luogo)}</p>` : ""}
 ${testo ? testoHtml(testo) : ""}${cartel}
 ${boton(e.link || pagina, e.link ? tt.ev_btn : tt.ev_sito)}`;
   const c: any = {
-    from: MITTENTE, to: [a], subject: tt.ev_ogg + ": " + titolo + " — " + chi,
+    from: MITTENTE, to: [a], subject: (promemoria ? tt.pr_ogg : tt.ev_ogg) + ": " + titolo + " — " + chi,
     html: plantilla(cuerpo, token ? `<a href="${baja}" style="color:#5c677f">${esc(tt.baja)}</a>` : esc(tt.chiesa), lingua),
   };
   if (token) c.headers = { "List-Unsubscribe": "<" + baja + ">", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
@@ -395,6 +401,59 @@ Deno.serve(async (req) => {
     } catch (x) { return json({ errore: String((x as Error).message) }, 502); }
     await db("evento?id=eq." + e.id, { method: "PATCH", body: JSON.stringify({ avvisato: new Date().toISOString() }) });
     return json({ inviati: n });
+  }
+
+  /* EL PROMEMORIA, 24 HORAS ANTES. Lo llama la propia base de datos cada hora
+     (pg_cron, ver supabase-setup.sql). Busca los eventos de MANANA (hora de
+     Italia) y manda el aviso cuando faltan 24 horas para la hora escrita en
+     el evento («15:00», «ore 20.30»...); si no tiene hora, a las 9:00 del dia
+     antes. Cada evento se avisa una sola vez (columna `promemoria`), asi que
+     llamarla de mas no manda nada dos veces. */
+  if (d.azione === "promemoria") {
+    if (!RESEND) return json({ errore: "Manca il segreto RESEND_KEY" }, 503);
+    const roma = (x: Date) => new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).format(x);                                   // "2026-12-22 14:05"
+    const ahora = new Date();
+    const horaAhora = roma(ahora).split(" ")[1];
+    const manana = roma(new Date(ahora.getTime() + 86400000)).split(" ")[0];
+    const evs = await leer("evento?giorno=eq." + manana + "&promemoria=is.null&select=*");
+    let inviati = 0, eventi = 0;
+    let lista: any[] | null = null;
+    for (const e of evs) {
+      const h = String(e.ora || "").match(/(\d{1,2})[:.](\d{2})/);
+      const cuando = h ? String(+h[1]).padStart(2, "0") + ":" + h[2] : "09:00";
+      if (horaAhora < cuando) continue;            // todavia faltan mas de 24 h
+      // creado hace menos de 12 h: ya le llego a la gente el aviso de evento nuevo
+      const reciente = e.avvisato && ahora.getTime() - new Date(e.avvisato).getTime() < 12 * 3600000;
+      let chi = "", pagina = SITO + "/#eventi", fuera = false;
+      if (e.cartella !== "generale") {
+        const q = "sede?id=eq." + encodeURIComponent(e.cartella) + "&select=id,citta";
+        const rc = await db(q + ",categoria");
+        const sd = (rc.ok ? await rc.json() : await leer(q))[0];
+        fuera = !sd || !!String(sd.categoria || "").trim();   // una ficha que no es iglesia: no
+        chi = "Gruppo Cristiano " + (sd ? sd.citta : e.cartella);
+        pagina = SITO + "/" + e.cartella + "/#eventi";
+      }
+      // se marca ANTES de mandar: si dos llamadas coinciden, solo una lo manda
+      const r = await db("evento?id=eq." + e.id + "&promemoria=is.null", {
+        method: "PATCH", headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ promemoria: new Date().toISOString() }),
+      });
+      const tomado = r.ok ? await r.json() : [];
+      if (!tomado.length || reciente || fuera) continue;
+      if (!lista) lista = await destinatari();
+      try {
+        inviati += await manda(lista.map((i: any) =>
+          correoEvento(e, chi || t(i.lingua).ev_gruppo, pagina, i.email, i.lingua, i.token, true)));
+        eventi++;
+      } catch (_x) {
+        // no ha salido: se quita la marca y se reintenta en la proxima hora
+        await db("evento?id=eq." + e.id, { method: "PATCH", body: JSON.stringify({ promemoria: null }) });
+      }
+    }
+    return json({ eventi, inviati });
   }
 
   return json({ errore: "azione" }, 400);
