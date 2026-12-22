@@ -740,6 +740,7 @@ function MAPA_DE(sede) {
       var altre = YO ? [] : pub.filter(function (s) { return !ES_CHIESA(s); });
       altre.forEach(function (s, i) { otras.appendChild(tarjeta(s, i)); });
       bloque.hidden = !altre.length;
+      var navAl = document.getElementById('nav-altri'); if (navAl) navAl.hidden = !altre.length;
       if (observarReveal && altre.length) observarReveal(bloque);
     }
     /* La tarjeta de "Le altre chiese" (la que pedia los datos de las demas
@@ -1497,7 +1498,7 @@ var I18N = {
     versetto: "Isaías 55:5",
     hero_cta1: "Encuentra una comunidad", hero_cta2: "Quiénes somos",
     cue: "Baja",
-    al_eyebrow: "Los ministerios", al_h2: "Otros ministerios del Gruppo Cristiano", al_p: "Las realidades que sirven junto a nuestras iglesias. Toca una ficha para conocerlas.",
+    nav_altri: "Otros ministerios", al_eyebrow: "Los ministerios", al_h2: "Otros ministerios del Gruppo Cristiano", al_p: "Las realidades que sirven junto a nuestras iglesias. Toca una ficha para conocerlas.",
     sd_eyebrow: "Las comunidades",
     sd_h2: "Nuestras comunidades",
     sd_p: "Toca una ficha y se abre la página de esa iglesia: horarios, pastores y cómo llegar.",
@@ -1603,7 +1604,7 @@ var I18N = {
     versetto: "Isaiah 55:5",
     hero_cta1: "Find a community", hero_cta2: "About us",
     cue: "Scroll",
-    al_eyebrow: "Ministries", al_h2: "Other ministries of the Gruppo Cristiano", al_p: "The ministries that serve alongside our churches. Tap a card to find out more.",
+    nav_altri: "Other ministries", al_eyebrow: "Ministries", al_h2: "Other ministries of the Gruppo Cristiano", al_p: "The ministries that serve alongside our churches. Tap a card to find out more.",
     sd_eyebrow: "Communities",
     sd_h2: "Our communities",
     sd_p: "Tap a card to open that church's page: meeting times, pastors and how to get there.",

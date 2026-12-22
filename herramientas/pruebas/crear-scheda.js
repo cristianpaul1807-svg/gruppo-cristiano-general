@@ -169,6 +169,7 @@ async function supabase(route) {
     lineas: getComputedStyle(document.querySelector('#sede-uniti-in-cristo .sede-testo')).webkitLineClamp
   }));
   ok(h.nombre !== 'none', 'a 360 px el nombre «Gruppo Cristiano» sale en la cabecera');
+  ok(await w.evaluate(() => !document.getElementById('nav-altri').hidden && document.getElementById('nav-altri').getAttribute('href') === '#altri-bloque'), 'en el menu de arriba sale «Altri ministeri»');
   ok(h.bloque && !h.enIglesias && h.enBloque && h.titulo === 'Altri ministeri del Gruppo Cristiano', 'el ministerio va aparte, en «' + h.titulo + '»');
   ok(h.zoom === 'scale(1.8)' && h.sello, 'en su tarjeta la portada sale agrandada y el logo recortado en su circulo');
   ok(h.lineas === '5', 'en la tarjeta la descripcion larga se corta a 5 lineas');

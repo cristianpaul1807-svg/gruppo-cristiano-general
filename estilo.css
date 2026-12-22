@@ -258,7 +258,7 @@ nav::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
 .sede-corpo{padding:22px 22px 24px;display:flex;flex-direction:column;flex:1;}
 .sede-corpo h3{font-size:clamp(23px,2.4vw,28px);}
 /* el bloque de los ministerios, separado de las iglesias */
-.altri-bloque{margin-top:clamp(56px,8vw,96px);padding-top:clamp(40px,6vw,64px);border-top:1px solid var(--linea);}
+.altri-bloque{scroll-margin-top:90px;margin-top:clamp(56px,8vw,96px);padding-top:clamp(40px,6vw,64px);border-top:1px solid var(--linea);}
 /* una ficha que no es iglesia del grupo: su categoria encima del nombre */
 .sede-cat{align-self:flex-start;margin-bottom:10px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
   color:var(--oro-texto);background:rgba(212,168,67,.14);border:1px solid rgba(212,168,67,.4);border-radius:999px;padding:5px 11px;}
